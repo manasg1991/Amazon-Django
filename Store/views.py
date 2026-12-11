@@ -2,7 +2,7 @@ from django.contrib import messages
 from django.shortcuts import redirect, render,get_object_or_404
 
 from Orders.models import OrderProduct
-from .models import Product, ReviewRating
+from .models import Product, ProductGallery, ReviewRating
 from Cart.models import CartItem,Cart
 from Cart.views import _cart_id 
 from Category.models import Category
@@ -47,12 +47,14 @@ def product_details(request,category_slug,product_slug):
             orderproduct = None
     else:
         orderproduct = None
-    reviews = ReviewRating.objects.filter(product_id=single_product.id,status=True)    
+    reviews = ReviewRating.objects.filter(product_id=single_product.id,status=True)  
+    product_gallery = ProductGallery.objects.filter(product_id=single_product.id)  
     context ={
         'single_product':single_product,
         'in_carts':in_carts,
         'orderproduct':orderproduct,
         'reviews':reviews,
+        'product_gallery':product_gallery,
     }
 
     return render(request,'store/product_details.html',context)

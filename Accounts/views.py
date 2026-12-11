@@ -2,9 +2,10 @@ from email.message import EmailMessage
 
 from django.contrib import messages
 from django.http import HttpResponse, request
-from django.shortcuts import redirect, render
-from .forms import RegistrationForm
-from .models import Account
+from django.shortcuts import redirect, render,get_object_or_404
+from .forms import RegistrationForm,UserForm,UserProfileForm
+from .models import Account, UserProfile
+from Orders.models import Order,OrderProduct
 from django.contrib import auth
 from django.contrib.auth.decorators import login_required
 
@@ -64,6 +65,14 @@ def register(request):
                 user.phone_number = phone_number
                 user.save()
 
+                #Create User Profile
+                profile = UserProfile()
+                profile.user_id = user.id
+                profile.profile_picture = 'default/default-user.jfif'
+                profile.save()
+
+
+                #USER ACTIVATION
                 current_site = get_current_site(request)
                 mail_subject = 'Please activate your account'
                 message = render_to_string('accounts/account_verification_email.html', {
@@ -178,7 +187,13 @@ def activate(request,uidb64,token):
         return redirect('register')
 
 def dashboard(request):
-    return render(request, 'accounts/dashboard.html')   
+    order = Order.objects.order_by('-created_at').filter(user_id=request.user.id,is_ordered=True)
+    userprofile = UserProfile.objects.get(user_id=request.user.id)
+    context ={
+       'order':order,
+       'userprofile':userprofile,
+    }
+    return render(request, 'accounts/dashboard.html', context)   
 
 def forgotpassword(request):
 
@@ -274,7 +289,70 @@ def resetPassword(request):
     else:
         return render(request, 'accounts/resetPassword.html')             
 
+def my_orders(request):
+    orders = Order.objects.filter(user=request.user, is_ordered=True).order_by('-created_at')
+    context = {
+        'orders': orders,
+    }
+    return render(request, 'accounts/my_orders.html', context)
 
+def edit_profile(request):
+    user_profile = get_object_or_404(UserProfile, user=request.user)
+
+    if request.method == 'POST':
+        user_form = UserForm(request.POST, instance=request.user)
+        profile_form = UserProfileForm(request.POST, request.FILES, instance=user_profile)
+        if user_form.is_valid() and profile_form.is_valid():
+            user_form.save()
+            profile_form.save()
+            messages.success(request, 'Your profile has been updated successfully.')
+            return redirect('edit_profile')
+    else:
+        user_form = UserForm(instance=request.user)
+        profile_form = UserProfileForm(instance=user_profile)
+    context = {
+        'user_form': user_form,
+        'profile_form': profile_form,
+        'user_profile': user_profile,
+    }
+    return render(request, 'accounts/edit_profile.html', context)
+
+def change_password(request): 
+    if request.method == 'POST':
+        current_password = request.POST['current_password']
+        new_password = request.POST['new_password']
+        confirm_password = request.POST['confirm_password']
+
+        user = Account.objects.get(username__exact=request.user.username)
+
+        if new_password == confirm_password:
+            success = user.check_password(current_password)
+            if success:
+                user.set_password(new_password)
+                user.save()
+                # auth.logout(request)
+                messages.success(request, 'Password updated successfully.')
+                return redirect('change_password')
+            else:
+                messages.error(request, 'Please enter valid current password.')
+                return redirect('change_password')
+        else:
+            messages.error(request, 'Password does not match!')
+            return redirect('change_password')
+    return render(request, 'accounts/change_password.html')   
                 
+
+def order_detail(request,order_number):
+    order_detail = OrderProduct.objects.filter(order__order_number=order_number)
+    order = Order.objects.get(order_number=order_number)
+    subtotal = 0
+    for item in order_detail:
+        subtotal += item.product_price * item.quantity
+    context = {
+        'order_detail': order_detail,
+        'order': order,
+        'subtotal': subtotal,
+    }
+    return render(request, 'accounts/order_detail.html', context)                       
 
             
